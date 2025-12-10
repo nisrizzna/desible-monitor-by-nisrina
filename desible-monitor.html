@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitor Kebisingan Ceria + Grafik 📈</title>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #ffe0f6 0%, #fce4ec 100%);
+      color: #4a235a;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 30px;
+      padding: 20px;
+      background: #d81b60;
+      border-radius: 15px;
+      box-shadow: 0 4px 15px rgba(216, 27, 96, 0.1);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .header h1 {
+      font-size: 2.5rem;
+      color: white;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      white-space: nowrap;
+      display: inline-block;
+      animation: marquee 20s linear infinite;
+      padding-right: 50px;
+    }
+
+    .header h1::after {
+      content: '   •   DESIBLE MONITORING DASHBOARD   •   DESIBLE MONITORING DASHBOARD';
+    }
+
+    @keyframes marquee {
+      0% {
+        transform: translateX(-50%);
+      }
+      100% {
+        transform: translateX(0);
+      }
+    }
+
+    .header p {
+      color: #777;
+      font-size: 1.1rem;
+    }
+
+    .dashboard {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+      max-width: 1400px;
+      margin: 0 auto 30px;
+    }
+
+    .card {
+      background: white;
+      padding: 25px;
+      border-radius: 15px;
+      box-shadow: 0 4px 15px rgba(216, 27, 96, 0.1);
+      border-left: 5px solid #d81b60;
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 8px 25px rgba(216, 27, 96, 0.2);
+    }
+
+    .card-title {
+      font-size: 0.9rem;
+      color: #999;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 10px;
+    }
+
+    .card-value {
+      font-size: 3rem;
+      font-weight: bold;
+      color: #d81b60;
+      margin: 10px 0;
+    }
+
+    .card-unit {
+      font-size: 1.2rem;
+      color: #666;
+    }
+
+    .card-status {
+      margin-top: 15px;
+      padding: 8px 15px;
+      border-radius: 20px;
+      background: #ffe0f6;
+      color: #d81b60;
+      font-weight: 600;
+      display: inline-block;
+    }
+
+    .chart-container {
+      background: white;
+      padding: 30px;
+      border-radius: 15px;
+      box-shadow: 0 4px 15px rgba(216, 27, 96, 0.1);
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    .chart-header {
+      margin-bottom: 20px;
+      padding-bottom: 15px;
+      border-bottom: 2px solid #ffe0f6;
+    }
+
+    .chart-header h2 {
+      color: #d81b60;
+      font-size: 1.5rem;
+    }
+
+    canvas {
+      width: 100% !important;
+      height: 400px !important;
+    }
+
+    .icon {
+      font-size: 2rem;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 768px) {
+      .header h1 {
+        font-size: 1.8rem;
+      }
+
+      .card-value {
+        font-size: 2.5rem;
+      }
+
+      canvas {
+        height: 300px !important;
+      }
+    }
+  </style>
+
+  <!-- Library MQTT -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+  <!-- Library Grafik Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+  <!-- HEADER -->
+  <div class="header">
+    <h1>Desible Monitoring Dashboard</h1>
+  </div>
+
+  <!-- DASHBOARD CARDS -->
+  <div class="dashboard">
+    <!-- Card: Current Decibel -->
+    <div class="card">
+      <div class="icon">📊</div>
+      <div class="card-title">Tingkat Kebisingan Saat Ini</div>
+      <div>
+        <span id="decibelValue" class="card-value">--</span>
+        <span class="card-unit">dB</span>
+      </div>
+      <div class="card-status" id="statusMessage">Menunggu data...</div>
+    </div>
+
+    <!-- Card: Average -->
+    <div class="card">
+      <div class="icon">📈</div>
+      <div class="card-title">Rata-Rata Kebisingan</div>
+      <div>
+        <span id="avgValue" class="card-value">--</span>
+        <span class="card-unit">dB</span>
+      </div>
+      <div class="card-status" style="background: #e1f5fe; color: #0277bd;">Perhitungan Real-Time</div>
+    </div>
+
+    <!-- Card: Maximum -->
+    <div class="card">
+      <div class="icon">⚠️</div>
+      <div class="card-title">Nilai Maksimum</div>
+      <div>
+        <span id="maxValue" class="card-value">--</span>
+        <span class="card-unit">dB</span>
+      </div>
+      <div class="card-status" style="background: #ffebee; color: #c62828;">Peak Level</div>
+    </div>
+
+    <!-- Card: Minimum -->
+    <div class="card">
+      <div class="icon">✅</div>
+      <div class="card-title">Nilai Minimum</div>
+      <div>
+        <span id="minValue" class="card-value">--</span>
+        <span class="card-unit">dB</span>
+      </div>
+      <div class="card-status" style="background: #e8f5e9; color: #2e7d32;">Lowest Level</div>
+    </div>
+  </div>
+
+  <!-- CHART SECTION -->
+  <div class="chart-container">
+    <div class="chart-header">
+      <h2>📉 Grafik Kebisingan Real-Time</h2>
+      <p style="color: #999; margin-top: 5px;">Menampilkan 30 data terakhir</p>
+    </div>
+    <canvas id="noiseChart"></canvas>
+  </div>
+
+  <script>
+    /* ---------------- MQTT CONFIG ---------------- */
+    const client = mqtt.connect("ws://10.4.67.183:9001", {
+      clientId: "chart_monitor_" + Math.random().toString(16).substr(2, 8),
+      username: "kelasb",
+      password: "kelasb"
+    });
+
+    const topic = "b/5027241054/desible_monitor";
+
+    /* ------------------- GRAFIK ------------------- */
+    const ctx = document.getElementById('noiseChart').getContext('2d');
+
+    const noiseChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [{
+          label: 'dB Level',
+          data: [],
+          borderWidth: 3,
+          borderColor: '#d81b60',
+          pointBackgroundColor: '#ff80ab',
+          tension: 0.3
+        }]
+      },
+      options: {
+        responsive: false,
+        animation: false,
+        scales: {
+          y: {
+            suggestedMin: 0,
+            suggestedMax: 100
+          }
+        }
+      }
+    });
+
+    /* ----------- UPDATE TAMPILAN ------------- */
+    const decibelValueElement = document.getElementById("decibelValue");
+    const statusMessageElement = document.getElementById("statusMessage");
+    const avgValueElement = document.getElementById("avgValue");
+    const maxValueElement = document.getElementById("maxValue");
+    const minValueElement = document.getElementById("minValue");
+
+    // Variabel untuk statistik
+    let dataHistory = [];
+    let maxDB = -Infinity;
+    let minDB = Infinity;
+
+    client.on("connect", () => {
+      statusMessageElement.textContent = "Terkoneksi";
+      client.subscribe(topic);
+    });
+
+    client.on("message", (topic, message) => {
+      try {
+        const data = JSON.parse(message.toString());
+        const dB = parseFloat(data.dB_level);
+
+        if (isNaN(dB)) return;
+
+        // update angka besar
+        decibelValueElement.textContent = dB.toFixed(1);
+
+        // status kecil
+        statusMessageElement.textContent = data.status;
+
+        // simpan ke history untuk rata-rata
+        dataHistory.push(dB);
+        if (dataHistory.length > 30) {
+          dataHistory.shift();
+        }
+
+        // hitung rata-rata
+        const avg = dataHistory.reduce((a, b) => a + b, 0) / dataHistory.length;
+        avgValueElement.textContent = avg.toFixed(1);
+
+        // update max
+        if (dB > maxDB) {
+          maxDB = dB;
+          maxValueElement.textContent = maxDB.toFixed(1);
+        }
+
+        // update min
+        if (dB < minDB) {
+          minDB = dB;
+          minValueElement.textContent = minDB.toFixed(1);
+        }
+
+        // update grafik
+        addDataToChart(dB);
+
+      } catch (err) {
+        console.error("JSON Error:", err);
+      }
+    });
+
+    /* --- Tambah data ke grafik --- */
+    function addDataToChart(value) {
+      const maxPoints = 30; // tampilkan 30 titik terakhir
+
+      const timeLabel = new Date().toLocaleTimeString();
+
+      noiseChart.data.labels.push(timeLabel);
+      noiseChart.data.datasets[0].data.push(value);
+
+      if (noiseChart.data.labels.length > maxPoints) {
+        noiseChart.data.labels.shift();
+        noiseChart.data.datasets[0].data.shift();
+      }
+
+      noiseChart.update();
+    }
+  </script>
+
+</body>
+</html>
